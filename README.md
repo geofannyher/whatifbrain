@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 
-Buka http://localhost:5199. Tidak ada server, database, atau kunci API. Semuanya berjalan di browser.
+Buka http://localhost:5199. Tidak ada server, database, atau kunci API. Semua hitungan berjalan di browser, dan isian pengunjung tidak dikirim ke mana pun.
 
 | Perintah | Gunanya |
 | --- | --- |
@@ -87,6 +87,10 @@ Isi folder `dist/` bisa ditaruh di hosting statis mana pun. Untuk GitHub Pages y
 ```sh
 npm run build -- --base=/nama-repo/
 ```
+
+Situs aslinya tayang di Vercel dan menghitung kunjungan dengan [Vercel Web Analytics](https://vercel.com/docs/analytics), hanya di hasil produksi. Kalau tidak memakai Vercel, hapus `inject()` di bagian bawah `src/main.ts`.
+
+Pindah alamat? Ganti juga `https://whatifbrain.vercel.app/` di tag `og:` dalam `index.html`, supaya gambar preview muncul saat tautannya dibagikan. Gambarnya ada di `public/og.jpg`.
 
 ## Soal isi dan kejujuran data
 

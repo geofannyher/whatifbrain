@@ -1,5 +1,6 @@
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import '@fontsource-variable/hanken-grotesk'
+import { inject } from '@vercel/analytics'
 import './style.css'
 import { cite, finding, renderCompare } from './compare'
 import { regions, sources, stories, type ModeId } from './content'
@@ -173,3 +174,5 @@ new ResizeObserver(layout).observe(stage)
 showMotionLabel()
 render()
 start()
+// Counts visits on Vercel. Remove it when the site is hosted elsewhere.
+if (import.meta.env.PROD) inject()
