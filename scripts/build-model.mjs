@@ -40,6 +40,9 @@ const PARTS = {
   deep_amygdala: [['FMA72832', 'FMA72833'], 0.9],
 }
 
+/** Share of each part kept in `crowd`, one light mesh of the whole surface for drawing many small brains at once. */
+const CROWD_KEEP = 0.025
+
 // Scanner space (mm; +x left, -y front, +z up) to scene space (+y up, +z front).
 export const CENTER = [0, 1565, 91]
 export const SCALE = 1 / 50
@@ -140,8 +143,7 @@ const doc = new Document()
 doc.getRoot().getAsset().copyright = 'BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 JP. Modified.'
 const buffer = doc.createBuffer(), scene = doc.createScene()
 let total = 0
-for (const { name, keep, pos, idx } of loaded) {
-  const [small] = MeshoptSimplifier.simplify(idx, pos, 3, Math.floor((idx.length * keep) / 3) * 3, 0.02)
+function add(name, small, pos) {
   const [remap, count] = MeshoptSimplifier.compactMesh(small)
   const p = new Float32Array(count * 3)
   remap.forEach((to, from) => { if (to !== 0xffffffff) p.set(pos.subarray(from * 3, from * 3 + 3), to * 3) })
@@ -155,6 +157,17 @@ for (const { name, keep, pos, idx } of loaded) {
   scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)))
   total += small.length / 3
 }
+const simplify = ({ idx, pos }, keep, error) => MeshoptSimplifier.simplify(idx, pos, 3, Math.floor((idx.length * keep) / 3) * 3, error)[0]
+for (const part of loaded) add(part.name, simplify(part, part.keep, 0.02), part.pos)
+
+const crowd = { pos: [], idx: [] }
+for (const part of loaded.filter((p) => !p.name.startsWith('deep_'))) {
+  const base = crowd.pos.length / 3
+  for (const i of simplify(part, part.name === 'cerebellum' || part.name === 'brainstem' ? CROWD_KEEP / 3 : CROWD_KEEP, 0.2)) crowd.idx.push(i + base)
+  for (const p of part.pos) crowd.pos.push(p)
+}
+add('crowd', new Uint32Array(crowd.idx), new Float32Array(crowd.pos))
+console.log(`crowd: ${crowd.idx.length / 3} triangles`)
 await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder })
 await io.write('public/models/brain.glb', doc)

@@ -24,6 +24,8 @@ const STORY_IDS = ['reading', 'scroll'] as const
 /** Correct answers per 100 in Wei 2026: one continuous video against the same minutes cut into short clips. */
 const RECALL = { reading: 66, scroll: 43 }
 const MEMORY_SECONDS = 8
+/** Brains per group in that study. Each stands for about five of its 28 and 29 participants. */
+const GROUP = 6
 
 const LOOKS: Record<ModeId, { inner: string; outer: string; signal: string }> = {
   explore: { inner: '#e6eddf', outer: '#bccdb9', signal: '#ffb43f' },
@@ -55,10 +57,16 @@ export class BrainViewer {
     uIn: { value: new THREE.Color() }, uOut: { value: new THREE.Color() },
     uCenter: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 },
   }
+  private backdropMesh: THREE.Mesh
   /** Colours of the current mode. In compare mode each half blends from these to its own look. */
   private mood = { inner: new THREE.Color(LOOKS.explore.inner), outer: new THREE.Color(LOOKS.explore.outer), signal: new THREE.Color(LOOKS.explore.signal) }
   private tissue = new Map<string, { mesh: THREE.Mesh; picked: { value: number } }>()
   private deep = new THREE.Group()
+  /** The detailed surface, and the light one that is drawn once per member of a group. */
+  private whole = new THREE.Group()
+  private crowd = new THREE.Group()
+  private crowdFade = { value: 1 }
+  private grid = { columns: 2, rows: 3, zoom: 1 }
   private pathways: Record<StoryId, Pathways>
   private pathOpacity: Record<StoryId, { value: number }> = { reading: { value: 0 }, scroll: { value: 0 } }
   private mode: ModeId = 'explore'
@@ -68,7 +76,8 @@ export class BrainViewer {
   private habit: Record<StoryId, { value: number }> = { reading: { value: QUIET }, scroll: { value: QUIET } }
   private caseShare = { value: 0 }
   private caseFoci: Focus[] = []
-  private memory: Record<StoryId, Memory>
+  private memory: Record<StoryId, Memory[]>
+  /** 0 is one brain per half, 1 is a whole group with what each of them remembers. */
   private memoryShare = { value: 0 }
   private memoryClock = 1
   private flood = { reading: new Flood('order'), scroll: new Flood('clutter') }
@@ -96,23 +105,21 @@ export class BrainViewer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 
-    const quad = new THREE.Mesh(
+    this.backdropMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({ vertexShader: backdropVertex, fragmentShader: backdropFragment, uniforms: this.backdrop, depthTest: false, depthWrite: false }),
     )
-    quad.renderOrder = -10
-    quad.frustumCulled = false
-    this.scene.add(quad, this.deep)
+    this.backdropMesh.renderOrder = -10
+    this.backdropMesh.frustumCulled = false
+    this.scene.add(this.backdropMesh, this.deep, this.whole, this.crowd)
 
     this.pathways = {
       reading: new Pathways(stories.reading, new THREE.Color(LOOKS.reading.signal)),
       scroll: new Pathways(stories.scroll, new THREE.Color(LOOKS.scroll.signal)),
     }
-    this.memory = {
-      reading: new Memory(RECALL.reading, true, new THREE.Color(LOOKS.reading.signal)),
-      scroll: new Memory(RECALL.scroll, false, new THREE.Color(LOOKS.scroll.signal)),
-    }
-    for (const id of STORY_IDS) this.scene.add(this.pathways[id].group, this.memory[id].group)
+    const group = (id: StoryId) => Array.from({ length: GROUP }, (_, i) => new Memory(RECALL[id], id === 'reading', new THREE.Color(LOOKS[id].signal), 97 + i * 53))
+    this.memory = { reading: group('reading'), scroll: group('scroll') }
+    for (const id of STORY_IDS) this.scene.add(this.pathways[id].group, ...this.memory[id].map((m) => m.group))
     this.scene.add(this.book.group, this.feed.group, this.longVideo.group, this.sight.reading.group, this.sight.scroll.group, this.flood.reading.group, this.flood.scroll.group)
 
     this.controls = new OrbitControls(this.camera, canvas)
@@ -150,7 +157,7 @@ export class BrainViewer {
     // Depth first, colour second: the glass then shows one clean surface instead of overlapping folds.
     const depthOnly = new THREE.ShaderMaterial({ vertexShader: tissueVertex, fragmentShader: depthFragment, transparent: true, colorWrite: false })
     for (const mesh of meshes) {
-      const isDeep = mesh.name.startsWith('deep_')
+      const isDeep = mesh.name.startsWith('deep_'), isCrowd = mesh.name === 'crowd'
       const picked = { value: 0 }
       mesh.material = new THREE.ShaderMaterial({
         vertexShader: tissueVertex, fragmentShader: tissueFragment, transparent: !isDeep,
@@ -158,7 +165,7 @@ export class BrainViewer {
           ...this.shared, uPicked: picked,
           uBase: { value: new THREE.Color(isDeep ? DEEP_COLOR[mesh.name] : (PART_COLOR[mesh.name] ?? '#ece7d8')) },
           uFold: { value: new THREE.Color(isDeep ? '#23281f' : '#3f5044') },
-          uPick: { value: new THREE.Color('#2f9e62') }, uGhost: { value: isDeep ? 0 : 1 },
+          uPick: { value: new THREE.Color('#2f9e62') }, uGhost: { value: isDeep ? 0 : 1 }, uFade: isCrowd ? this.crowdFade : { value: 1 },
         },
       })
       if (isDeep) {
@@ -166,13 +173,14 @@ export class BrainViewer {
         continue
       }
       const depth = new THREE.Mesh(mesh.geometry, depthOnly)
-      this.scene.attach(mesh)
+      const home = isCrowd ? this.crowd : this.whole
+      home.attach(mesh)
       depth.matrixAutoUpdate = false
       depth.matrix.copy(mesh.matrixWorld)
       depth.renderOrder = 1
       mesh.renderOrder = 2
-      this.scene.add(depth)
-      this.tissue.set(mesh.name, { mesh, picked })
+      home.add(depth)
+      if (!isCrowd) this.tissue.set(mesh.name, { mesh, picked })
     }
     this.placeCamera(EXPLORE_VIEW)
   }
@@ -189,6 +197,10 @@ export class BrainViewer {
     const whole = Math.min(stage.height, stage.width * 1.06), perUnit = whole / (2 * BRAIN_RADIUS)
     this.storyZoom = Math.min(stage.width / STORY_FIT.width, stage.height / STORY_FIT.height) / perUnit
     this.halfZoom = Math.min(stage.width / 2 / HALF_FIT.width, stage.height / HALF_FIT.height) / perUnit
+    const layouts = [[1, 6], [2, 3], [3, 2], [6, 1]].map(([columns, rows]) => ({
+      columns, rows, zoom: Math.min(stage.width / 2 / columns / HALF_FIT.width, stage.height / rows / HALF_FIT.height) / perUnit,
+    }))
+    this.grid = layouts.reduce((best, l) => (l.zoom > best.zoom ? l : best))
     this.distance = BRAIN_RADIUS / Math.tan(THREE.MathUtils.degToRad(FOV / 2)) / (whole / height)
     this.camera.far = this.distance * 4
     this.controls.minDistance = this.distance * 0.55
@@ -273,10 +285,10 @@ export class BrainViewer {
     gsap.to(this.caseShare, { value: foci ? 1 : 0, duration: this.time(0.5), overwrite: true, onUpdate: this.mark })
   }
 
-  /** Swaps the pathways for the 100 pieces of information, and plays them coming in. */
+  /** Splits each brain into its group from the memory study, and plays the 100 pieces of information coming in. */
   showMemory(on: boolean) {
     if (on) this.memoryClock = this.playing && !this.reducedMotion ? 0 : 1
-    gsap.to(this.memoryShare, { value: on ? 1 : 0, duration: this.time(0.6), overwrite: true, onUpdate: this.mark })
+    gsap.to(this.memoryShare, { value: on ? 1 : 0, duration: this.time(on ? 1.3 : 0.7), ease: 'power3.inOut', overwrite: true, onUpdate: this.mark })
   }
 
   /** Puts the screens or the book away in compare mode, for a half that is about life without them. */
@@ -354,7 +366,6 @@ export class BrainViewer {
     if (!this.dirty) return
     this.dirty = false
 
-    this.deep.visible = this.shared.uGlass.value > 0.01
     if (this.mode === 'reading' || this.mode === 'scroll') this.pathways[this.mode].gains.forEach((g, i) => (this.shared.uGain.value[i] = g))
     if (this.split.value < 0.001) {
       this.renderer.setScissorTest(false)
@@ -371,17 +382,36 @@ export class BrainViewer {
     this.callbacks.onMarkers(this.markers())
   }
 
-  /** Draws the whole stage, or the half that belongs to one habit. */
+  /** Draws the whole stage, or the half that belongs to one habit. A group is drawn one brain at a time, on top of each other. */
   private draw(side: StoryId | null) {
+    const grouped = side !== null && this.memoryShare.value > 0.001
+    this.whole.visible = !grouped
+    this.crowd.visible = grouped
+    this.deep.visible = !grouped && this.shared.uGlass.value > 0.01
+    for (let member = 0; member < (grouped ? GROUP : 1); member++) {
+      this.renderer.autoClear = this.backdropMesh.visible = member === 0
+      if (member > 0) this.renderer.clearDepth()
+      this.drawBrain(side, member)
+    }
+    this.renderer.autoClear = this.backdropMesh.visible = true
+  }
+
+  private drawBrain(side: StoryId | null, member: number) {
     const width = this.canvas.clientWidth, height = this.canvas.clientHeight, { stage } = this
-    const split = side ? this.split.value : 0
-    this.camera.zoom = THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, this.storyZoom, this.room.value), this.halfZoom, split)
+    const split = side ? this.split.value : 0, group = side ? this.memoryShare.value : 0, { grid } = this
+    const single = THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, this.storyZoom, this.room.value), this.halfZoom, split)
+    this.camera.zoom = THREE.MathUtils.lerp(single, grid.zoom, group)
     const spread = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)), eye = this.camera.position
     // The brain steps away from its own face, on whichever side of the screen that is.
-    const aside = STORY_FIT.aside * this.room.value * (eye.x / Math.hypot(eye.x, eye.z)) * ((height * this.camera.zoom) / (spread * this.distance))
-    const cx = stage.x + stage.width * (0.5 + (side === 'scroll' ? -0.25 : 0.25) * split) + aside, cy = stage.y + stage.height / 2
+    const aside = STORY_FIT.aside * (1 - 0.35 * group) * this.room.value * (eye.x / Math.hypot(eye.x, eye.z)) * ((height * this.camera.zoom) / (spread * this.distance))
+    const middle = stage.x + stage.width * (0.5 + (side === 'scroll' ? -0.25 : 0.25) * split), cell = { width: stage.width / 2 / grid.columns, height: stage.height / grid.rows }
+    const cx = middle + aside + group * cell.width * ((member % grid.columns) - (grid.columns - 1) / 2)
+    const cy = stage.y + stage.height / 2 + group * cell.height * (Math.floor(member / grid.columns) - (grid.rows - 1) / 2)
+    // The first brain is the one that was there already. The others come out of it.
+    const fade = member === 0 ? 1 : THREE.MathUtils.smoothstep(group, 0, 0.6)
+    this.crowdFade.value = fade
     this.camera.setViewOffset(width, height, width / 2 - cx, height / 2 - cy, width, height)
-    this.backdrop.uCenter.value.set(cx / width, 1 - cy / height)
+    this.backdrop.uCenter.value.set((middle + aside) / width, 1 - (stage.y + stage.height / 2) / height)
 
     const look = LOOKS[side ?? this.mode]
     const blend = (target: THREE.Color, from: THREE.Color, hex: string) => target.copy(from).lerp(new THREE.Color(hex), split)
@@ -389,7 +419,7 @@ export class BrainViewer {
     blend(this.backdrop.uOut.value, this.mood.outer, look.outer)
     blend(this.shared.uSignal.value, this.mood.signal, look.signal)
 
-    const share = this.caseShare.value, memory = this.memoryShare.value, pathless = Math.max(memory, this.floodShare.value)
+    const share = this.caseShare.value, memory = Math.min(1, this.memoryShare.value * 2.5), pathless = Math.max(memory, this.floodShare.value)
     if (side && this.mode === 'compare') {
       const { centers } = this.pathways[side], { foci } = stories[side], gain = this.shared.uGain.value.fill(0)
       this.aim(centers, foci)
@@ -404,7 +434,8 @@ export class BrainViewer {
     }
 
     const pixelsPerUnit = (height * this.renderer.getPixelRatio() * this.camera.zoom) / spread
-    this.drawProps(side, split, memory, pixelsPerUnit)
+    const room = THREE.MathUtils.lerp(stage.height, cell.height, group)
+    this.drawProps(side, split, memory, pixelsPerUnit, { bottom: height - cy - room / 2, height: room, fade, member })
     for (const id of STORY_IDS) {
       const target = side === id ? this.habit[id].value : QUIET
       const growth = THREE.MathUtils.lerp(STORY_GROWTH, target, split)
@@ -413,25 +444,25 @@ export class BrainViewer {
         opacity: this.pathOpacity[id].value * THREE.MathUtils.lerp(1, side === id ? 1 : 0.7, split) * (1 - 0.55 * share) * (1 - pathless),
         glow: THREE.MathUtils.lerp(1, side === id ? 0.2 + 0.8 * growth : 0.12, split) * (1 - share),
       })
-      this.memory[id].update({ clock: this.memoryClock, time: this.shared.uTime.value, pixelsPerUnit, opacity: side === id ? split * memory : 0 })
+      this.memory[id].forEach((m, i) => m.update({ clock: this.memoryClock, time: this.shared.uTime.value, pixelsPerUnit: pixelsPerUnit * 1.35, opacity: side === id && i === member ? split * memory : 0 }))
     }
     this.renderer.render(this.scene, this.camera)
   }
 
-  private drawProps(side: StoryId | null, split: number, memory: number, pixelsPerUnit: number) {
-    const ratio = this.renderer.getPixelRatio(), bottom = this.canvas.clientHeight - this.stage.y - this.stage.height
+  private drawProps(side: StoryId | null, split: number, memory: number, pixelsPerUnit: number, frame: { bottom: number; height: number; fade: number; member: number }) {
+    const ratio = this.renderer.getPixelRatio(), { bottom, member } = frame
     const toCamera = this.camera.position.clone().normalize()
     const pass: Omit<Pass, 'opacity'> = {
       time: this.shared.uTime.value, toCamera,
-      edge: new THREE.Vector3(bottom + 6, bottom + this.stage.height + 6, 26).multiplyScalar(ratio),
+      edge: new THREE.Vector3(bottom + 6, bottom + frame.height + 6, THREE.MathUtils.lerp(26, 8, memory)).multiplyScalar(ratio),
     }
     // From straight ahead they would stand between the viewer and the brain.
     const clear = 1 - THREE.MathUtils.smoothstep(toCamera.z, 0.6, 0.88)
-    const share = (id: StoryId) => this.propShare[id].value * clear * (side && side !== id ? 1 - split : 1)
+    const share = (id: StoryId) => this.propShare[id].value * clear * frame.fade * (side && side !== id ? 1 - split : 1)
     // The study behind the 100 dots compared clips with one whole video, so no book there.
     this.book.update({ ...pass, opacity: share('reading') * (1 - memory) })
     this.longVideo.update({ ...pass, opacity: share('reading') * memory }, this.memoryClock)
-    this.feed.update({ ...pass, opacity: share('scroll') })
+    this.feed.update({ ...pass, time: pass.time + member * 0.29, opacity: share('scroll') })
     // The 100 dots make this same trip on their own.
     for (const id of STORY_IDS) this.sight[id].update(pass.time, share(id) * (1 - Math.max(memory, this.floodShare.value)), pixelsPerUnit)
     for (const id of STORY_IDS) this.flood[id].update(this.floodClock, side === id ? share(id) * split * this.floodShare.value : 0, pass.edge)

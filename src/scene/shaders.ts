@@ -22,7 +22,7 @@ export const depthFragment = `void main(){ gl_FragColor = vec4(1.); }`
 
 export const tissueFragment = /* glsl */ `
 uniform vec3 uBase, uFold, uSignal, uPick;
-uniform float uGlass, uTime, uPicked, uGhost;
+uniform float uGlass, uTime, uPicked, uGhost, uFade;
 uniform vec4 uFoci[${MAX_FOCI}];
 uniform float uGain[${MAX_FOCI}];
 varying vec3 vPos; varying vec3 vNor; varying float vAo;
@@ -73,7 +73,7 @@ void main(){
   float w = clamp(a, 0., 1.);
   col = mix(col, fire, w * .92);
   alpha = mix(alpha, max(alpha, .82), w);
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col, alpha * uFade);
   #include <colorspace_fragment>
 }`
 

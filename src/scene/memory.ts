@@ -26,18 +26,22 @@ const places = (() => {
   return ordered
 })()
 /** Fixed shuffle: the first n places are the ones that stay lit. */
-const luck = (() => {
-  const random = seeded(97)
+const shuffled = (seed: number) => {
+  const random = seeded(seed)
   return places.map((_, i) => ({ i, r: random() })).sort((a, b) => a.r - b.r).map(({ i }) => i)
-})()
+}
 
-/** A pictogram inside the brain: 100 pieces come in, `kept` of them stay lit. Linked pieces arrive in order, along one thread. */
+/**
+ * A pictogram inside the brain: 100 pieces come in, `kept` of them stay lit. Linked pieces arrive in order, along one thread.
+ * Another `seed` gives another person: as many right answers, but to other questions.
+ */
 export class Memory {
   readonly group = new THREE.Group()
   private dots: THREE.ShaderMaterial
   private links: THREE.ShaderMaterial | null = null
 
-  constructor(kept: number, linked: boolean, color: THREE.Color) {
+  constructor(kept: number, linked: boolean, color: THREE.Color, seed: number) {
+    const luck = shuffled(seed)
     const stays = new Set(luck.slice(0, kept)), random = seeded(kept * 31)
     const arrival = places.map((_, i) => ((linked ? i : luck[(i * 37) % DOTS]) / (DOTS - 1)) * LAST_START)
     const additive = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }
@@ -57,7 +61,7 @@ export class Memory {
       const lit = places.map((p, i) => ({ p, i })).filter(({ i }) => stays.has(i))
       const tubes = lit.slice(1).map(({ p, i }, k) => {
         const from = lit[k].p, bend = from.clone().lerp(p, 0.5).add(new THREE.Vector3(0, 0.05, 0))
-        return tube(new THREE.QuadraticBezierCurve3(from, bend, p), 8, 0.0065, 5, { seed: 0, order: arrival[i], root: 0 })
+        return tube(new THREE.QuadraticBezierCurve3(from, bend, p), 8, 0.017, 5, { seed: 0, order: arrival[i], root: 0 })
       })
       this.links = new THREE.ShaderMaterial({ vertexShader: linkVertex, fragmentShader: linkFragment, ...additive, uniforms: uniforms() })
       this.add(new THREE.Mesh(mergeGeometries(tubes), this.links), 7)

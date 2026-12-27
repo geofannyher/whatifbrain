@@ -55,7 +55,7 @@ src/
     pathways.ts         Jalur saraf yang menyala, dan konversi koordinat otak
     props.ts            Buku, layar HP, dan titik cahaya menuju mata
     flood.ts            Animasi banjir informasi
-    memory.ts           100 titik ingatan (43 lawan 66)
+    memory.ts           100 titik ingatan per otak (43 lawan 66), digambar untuk 6 otak per kelompok
     art.ts              Gambar isi layar dan halaman buku, dibuat lewat kode
     shaders.ts          Semua shader GLSL
 scripts/

@@ -82,6 +82,8 @@ for (const at of [0, 3, 7, 13, 9]) {
 check('research follows the four time ranges', new Set(bands.slice(0, 4).map((b) => b.split('dengan ')[1].slice(0, 14))).size === 4 && bands[4].includes('8.324 anak'))
 await page.$eval('#copy', (e) => (e.scrollTop = e.querySelector('#banjir').offsetTop - 60)); await wait(name === 'kurang-gerak' ? 700 : 3500); await shot('banjir-tengah'); await wait(name === 'kurang-gerak' ? 0 : 8500); await shot('banjir')
 check('flood counts to the daily sizes', (await left()).startsWith('6,7 GB') && (await right()).startsWith('0,8 MB') && (await text('#sizes')).includes('6,7 GB'), (await left()).split('\n')[0] + ' / ' + (await right()).split('\n')[0])
+await page.$eval('#copy', (e) => (e.scrollTop = e.querySelector('#ingat').offsetTop - e.offsetTop - 60)); await wait(name === 'kurang-gerak' ? 700 : 9500); await shot('kelompok')
+check('memory study shows its two groups', /43%[\s\S]*Grup video pendek/.test(await left()) && /66%[\s\S]*Grup video utuh/.test(await right()))
 const outcomes = []
 for (let at = 0; at <= 80; at++) {
   await page.$eval('#copy', (e, at) => (e.scrollTop = ((e.scrollHeight - e.clientHeight) * at) / 80), at); await wait(40)

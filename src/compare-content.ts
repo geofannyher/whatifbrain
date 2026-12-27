@@ -33,11 +33,14 @@ export const flood = {
 export const topics: Topic[] = [
   {
     id: 'ingat', name: 'Kenapa habis scroll rasanya kosong?',
-    meaning: ['Ini pernah diuji. Dua kelompok menonton topik yang sama, dengan durasi yang sama. Satu kelompok dapat potongan pendek, satu lagi dapat video utuh. Lalu mereka ditanya apa yang diingat.'],
-    captions: [{ title: '43%', lines: ['jawaban benar', 'Video terpotong'] }, { title: '66%', lines: ['jawaban benar', 'Satu video utuh'] }],
+    meaning: [
+      'Ini pernah diuji. 57 mahasiswa dibagi jadi dua kelompok. Topiknya sama, sama-sama 10 menit. Satu kelompok dapat potongan-potongan pendek, satu lagi dapat satu video utuh. Lalu mereka ditanya apa yang diingat.',
+      'Kelompok video utuh mengingat lebih banyak. Di hasil scan, hubungan antara dua bagian dalam otaknya saat mengingat juga lebih kuat.',
+    ],
+    captions: [{ title: '43%', lines: ['jawaban benar', 'Grup video pendek'] }, { title: '66%', lines: ['jawaban benar', 'Grup video utuh'] }],
     scroll: { big: '43%', text: 'jawaban benar setelah video terpotong-potong', source: 'wei' },
     reading: { big: '66%', text: 'jawaban benar setelah satu video utuh', source: 'wei' },
-    limit: 'Titik terang di otak adalah jawaban benar, yang redup salah. Buku belum diuji dengan cara ini. Di studi lanjutannya, yang belajar lewat video pendek juga lebih cepat lupa.', limitSource: 'weilearn',
+    limit: 'Satu otak mewakili sekitar 5 orang, dengan nilai rata-rata kelompoknya. Titik terang adalah jawaban benar, yang redup salah. Garis menggambarkan satu cerita yang nyambung, bukan kabel otak asli. Buku belum diuji dengan cara ini. Di studi lanjutannya, yang belajar lewat video pendek juga lebih cepat lupa.', limitSource: 'weilearn',
   },
   {
     id: 'jebakan', name: 'Gampang terjebak jawaban cepat',
