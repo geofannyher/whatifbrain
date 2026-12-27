@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# 3D sources, downloaded by npm run model
+raw/
+*.log
+*.local
+.DS_Store
