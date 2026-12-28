@@ -139,17 +139,18 @@ void main(){
   #include <colorspace_fragment>
 }`
 
-/** A piece flies in from the eyes, lands on its place, then stays lit (aKept 1) or fades to a faint dot. */
+/** A piece flies in from the eyes, lands on its place, then stays lit (the first uKept in aRank) or fades to a faint dot. */
 export const memoryVertex = /* glsl */ `
-attribute float aOrder, aKept, aSeed; uniform vec3 uSource; uniform float uClock, uTime, uSize; varying float vA;
+attribute float aOrder, aRank, aSeed; uniform vec3 uSource; uniform float uClock, uTime, uSize, uKept; varying float vA;
 void main(){
+  float kept = clamp(uKept - aRank, 0., 1.);
   float age = uClock * 1.12 - aOrder, t = clamp(age / .12, 0., 1.), e = 1. - pow(1. - t, 3.), settled = clamp((age - .12) / .1, 0., 1.);
   vec3 start = uSource + vec3(0., (aSeed - .5) * .5, 0.);
   vec3 p = mix(start, position, e); p.y += sin(e * 3.1416) * .16;
   float twinkle = .86 + .14 * sin(uTime * 1.6 + aSeed * 40.);
-  vA = smoothstep(0., .1, t) * mix(1., mix(.42, twinkle, aKept), settled);
+  vA = smoothstep(0., .1, t) * mix(1., mix(.42, twinkle, kept), settled);
   vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-  gl_PointSize = uSize * mix(.1, mix(.07, .165, aKept), settled) / -mv.z;
+  gl_PointSize = uSize * mix(.1, mix(.07, .165, kept), settled) / -mv.z;
 }`
 export const linkVertex = /* glsl */ `
 attribute float aOrder; uniform float uClock; varying float vA;

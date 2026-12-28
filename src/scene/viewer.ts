@@ -80,6 +80,8 @@ export class BrainViewer {
   /** 0 is one brain per half, 1 is a whole group with what each of them remembers. */
   private memoryShare = { value: 0 }
   private memoryClock = 1
+  /** What the visitor thinks the group with short clips remembers, while the answer is still hidden. */
+  private memoryGuess: number | null = null
   private flood = { reading: new Flood('order'), scroll: new Flood('clutter') }
   private floodShare = { value: 0 }
   /** Seconds since the flood began. It keeps running, because pieces keep falling off. */
@@ -209,6 +211,13 @@ export class BrainViewer {
     this.mark()
   }
 
+  /** Takes on the colours of a mode at once, for the first picture. */
+  setLook(mode: ModeId) {
+    for (const key of ['inner', 'outer', 'signal'] as const) this.mood[key].set(LOOKS[mode][key])
+    this.shared.uGlass.value = mode === 'explore' ? 0 : 1
+    this.mark()
+  }
+
   setMode(mode: ModeId) {
     if (mode === this.mode) return
     this.mode = mode
@@ -285,9 +294,15 @@ export class BrainViewer {
     gsap.to(this.caseShare, { value: foci ? 1 : 0, duration: this.time(0.5), overwrite: true, onUpdate: this.mark })
   }
 
-  /** Splits each brain into its group from the memory study, and plays the 100 pieces of information coming in. */
-  showMemory(on: boolean) {
-    if (on) this.memoryClock = this.playing && !this.reducedMotion ? 0 : 1
+  /**
+   * Splits each brain into its group from the memory study, and plays the 100 pieces of information coming in.
+   * With a `guess` nothing plays yet: the left brains show the guess, the right ones stay empty.
+   */
+  showMemory(on: boolean, guess: number | null = null) {
+    if (on) {
+      this.memoryGuess = guess
+      this.memoryClock = guess !== null || (this.playing && !this.reducedMotion) ? 0 : 1
+    }
     gsap.to(this.memoryShare, { value: on ? 1 : 0, duration: this.time(on ? 1.3 : 0.7), ease: 'power3.inOut', overwrite: true, onUpdate: this.mark })
   }
 
@@ -356,7 +371,7 @@ export class BrainViewer {
     const animate = this.playing && !this.reducedMotion
     if (animate && this.mode !== 'explore') {
       this.shared.uTime.value += delta
-      this.memoryClock = Math.min(1, this.memoryClock + delta / MEMORY_SECONDS)
+      if (this.memoryGuess === null) this.memoryClock = Math.min(1, this.memoryClock + delta / MEMORY_SECONDS)
       this.floodClock += delta
       this.mark()
     }
@@ -444,7 +459,7 @@ export class BrainViewer {
         opacity: this.pathOpacity[id].value * THREE.MathUtils.lerp(1, side === id ? 1 : 0.7, split) * (1 - 0.55 * share) * (1 - pathless),
         glow: THREE.MathUtils.lerp(1, side === id ? 0.2 + 0.8 * growth : 0.12, split) * (1 - share),
       })
-      this.memory[id].forEach((m, i) => m.update({ clock: this.memoryClock, time: this.shared.uTime.value, pixelsPerUnit: pixelsPerUnit * 1.35, opacity: side === id && i === member ? split * memory : 0 }))
+      this.memory[id].forEach((m, i) => m.update({ clock: this.memoryClock, time: this.shared.uTime.value, pixelsPerUnit: pixelsPerUnit * 1.35, opacity: side === id && i === member ? split * memory : 0, guess: id === 'scroll' ? this.memoryGuess : null }))
     }
     this.renderer.render(this.scene, this.camera)
   }

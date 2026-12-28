@@ -8,6 +8,8 @@ export type Topic = {
   id: string
   name: string
   meaning: string[]
+  /** The visitor guesses `answer` before the brains and the text show it. */
+  guess?: { question: string; hint: string; answer: number; other: string; why: string[] }
   puzzle?: { question: string; options: string[]; answer: number; explain: string }
   scroll: Side
   reading: Side
@@ -35,8 +37,13 @@ export const topics: Topic[] = [
     id: 'ingat', name: 'Kenapa habis scroll rasanya kosong?',
     meaning: [
       'Ini pernah diuji. 57 mahasiswa dibagi jadi dua kelompok. Topiknya sama, sama-sama 10 menit. Satu kelompok dapat potongan-potongan pendek, satu lagi dapat satu video utuh. Lalu mereka ditanya apa yang diingat.',
-      'Kelompok video utuh mengingat lebih banyak. Di hasil scan, hubungan antara dua bagian dalam otaknya saat mengingat juga lebih kuat.',
     ],
+    guess: {
+      question: 'Tebak dulu: dari 100 jawaban, berapa yang benar di grup video pendek?',
+      hint: 'Geser. Titik di otak kiri menyala sesuai tebakanmu.',
+      answer: 43, other: 'Grup video utuh benar 66.',
+      why: ['Kenapa bisa beda? Dugaan penelitinya, tiap ganti video ceritanya terputus, jadi ingatannya susah menyambung.', 'Di hasil scan, hubungan antara dua bagian dalam otak kelompok video pendek saat mengingat juga lebih lemah.'],
+    },
     captions: [{ title: '43%', lines: ['jawaban benar', 'Grup video pendek'] }, { title: '66%', lines: ['jawaban benar', 'Grup video utuh'] }],
     scroll: { big: '43%', text: 'jawaban benar setelah video terpotong-potong', source: 'wei' },
     reading: { big: '66%', text: 'jawaban benar setelah satu video utuh', source: 'wei' },
@@ -133,6 +140,10 @@ export const bands: Band[] = [
 
 export const limits = {
   name: 'Kabar baiknya: bisa dibatasi mulai hari ini',
+  question: 'Mau kamu batasi jadi berapa sehari?',
+  /** Hours per day. Half an hour is what Hunt 2018 tested for social media, two hours what Pieh 2025 tested for the whole phone. */
+  choices: [0.5, 1, 2],
+  how: 'Pasang sekarang, mumpung ingat. iPhone: Pengaturan, Durasi Layar, lalu batas aplikasi. Android: buka Setelan, lalu cari "Kesehatan Digital". Nama menunya bisa sedikit beda di tiap HP.',
   findings: [
     { text: 'Mahasiswa yang membatasi HP maksimal 2 jam sehari selama 3 minggu merasa lebih tenang, tidur lebih baik, dan gejala depresinya berkurang. Begitu batasnya dilepas, waktu layarnya cepat naik lagi.', source: 'pieh' },
     { text: 'Yang membatasi medsos jadi sekitar 30 menit sehari merasa tidak sekesepian sebelumnya.', source: 'hunt' },

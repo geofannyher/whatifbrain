@@ -40,7 +40,7 @@ export class Memory {
   private dots: THREE.ShaderMaterial
   private links: THREE.ShaderMaterial | null = null
 
-  constructor(kept: number, linked: boolean, color: THREE.Color, seed: number) {
+  constructor(private kept: number, linked: boolean, color: THREE.Color, seed: number) {
     const luck = shuffled(seed)
     const stays = new Set(luck.slice(0, kept)), random = seeded(kept * 31)
     const arrival = places.map((_, i) => ((linked ? i : luck[(i * 37) % DOTS]) / (DOTS - 1)) * LAST_START)
@@ -49,11 +49,11 @@ export class Memory {
 
     const geometry = new THREE.BufferGeometry().setFromPoints(places)
     geometry.setAttribute('aOrder', new THREE.Float32BufferAttribute(arrival, 1))
-    geometry.setAttribute('aKept', new THREE.Float32BufferAttribute(places.map((_, i) => (stays.has(i) ? 1 : 0)), 1))
+    geometry.setAttribute('aRank', new THREE.Float32BufferAttribute(places.map((_, i) => luck.indexOf(i)), 1))
     geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(places.map(random), 1))
     this.dots = new THREE.ShaderMaterial({
       vertexShader: memoryVertex, fragmentShader: dotFragment, ...additive,
-      uniforms: { ...uniforms(), uSource: { value: toScene([0, 102, -14]) } },
+      uniforms: { ...uniforms(), uSource: { value: toScene([0, 102, -14]) }, uKept: { value: kept } },
     })
     this.add(new THREE.Points(geometry, this.dots), 8)
 
@@ -75,12 +75,14 @@ export class Memory {
     this.group.add(object)
   }
 
-  update(state: { clock: number; time: number; opacity: number; pixelsPerUnit: number }) {
+  /** `guess` lights that many dots instead of the real number, all in place already. */
+  update(state: { clock: number; time: number; opacity: number; pixelsPerUnit: number; guess: number | null }) {
     this.group.visible = state.opacity > 0.002
     if (!this.group.visible) return
+    this.dots.uniforms.uKept.value = state.guess ?? this.kept
     for (const material of [this.dots, this.links]) {
       if (!material) continue
-      material.uniforms.uClock.value = state.clock
+      material.uniforms.uClock.value = state.guess === null ? state.clock : 1
       material.uniforms.uTime.value = state.time
       material.uniforms.uOpacity.value = state.opacity
       material.uniforms.uSize.value = state.pixelsPerUnit

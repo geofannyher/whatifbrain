@@ -2,22 +2,24 @@
 
 <h1 align="center">whatifbrain</h1>
 
-Visualisasi 3D tentang apa yang terjadi di otak saat membaca buku dan saat doomscroll. Isi berapa jam kamu scroll tiap hari, lalu lihat bedanya, berdasarkan penelitian. Dibuat untuk orang umum, dalam Bahasa Indonesia, terutama lewat HP.
+Visualisasi 3D tentang apa yang terjadi di otak saat membaca buku dan saat doomscroll. Isi berapa jam kamu scroll tiap hari, tebak dampaknya, lalu lihat jawabannya, berdasarkan penelitian. Dibuat untuk orang umum, dalam Bahasa Indonesia, terutama lewat HP.
 
 *A 3D visualisation, in Indonesian, of what reading and doomscrolling do to the brain, based on published studies. Code comments are in English.*
 
 ![Mode Bandingkan: otak yang kebanjiran potongan video di kiri, otak pembaca buku yang rapi di kanan](docs/bandingkan.jpg)
 
-![Mode Jelajah, Membaca, dan Doomscroll di layar HP](docs/hp.jpg)
+![Menebak hasil ujian ingatan, melihat jawabannya, lalu memilih batas harian di layar HP](docs/hp.jpg)
 
 ## Isinya
 
 | Mode | Yang dilihat pengunjung |
 | --- | --- |
-| **Jelajah** | Otak 3D yang bisa diputar. Ketuk satu bagian untuk tahu tugasnya. |
-| **Membaca** | Buku di depan otak, dan jalur dari melihat huruf sampai memahami kalimat. |
+| **Bandingkan** (halaman pertama) | Dua otak berdampingan. Tebak berapa hari yang habis, lalu gulir: banjir informasi per hari, enam dampak, penelitian untuk lama kebiasaan itu, dan pilih batas harianmu sendiri. |
 | **Doomscroll** | Deretan layar HP yang terus digeser, dan jalur sistem hadiah. |
-| **Bandingkan** | Dua otak berdampingan. Sambil menggulir: banjir informasi per hari, enam dampak, penelitian untuk lama kebiasaan itu, lalu cara membatasi. |
+| **Membaca** | Buku di depan otak, dan jalur dari melihat huruf sampai memahami kalimat. |
+| **Jelajah** | Otak 3D yang bisa diputar. Ketuk satu bagian untuk tahu tugasnya. |
+
+Bandingkan memakai pola tebak, lihat, jelaskan (*Predict-Observe-Explain*, White & Gunstone 1992) di dua tempat. Menebak tidak pernah wajib. Alasannya ada di [DESIGN.md](DESIGN.md).
 
 ## Mulai
 

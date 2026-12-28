@@ -15,10 +15,13 @@ const SCROLL_MB_PER_HOUR = 840
 /** Letters per word, with the space. One letter is one byte. */
 const LETTERS_PER_WORD = 7
 const TEXT_MB_PER_HOUR = (WORDS_PER_MINUTE * 60 * LETTERS_PER_WORD) / 1e6
-/** Daily limit tested in Hunt 2018, in hours. */
-const DAILY_LIMIT = 0.5
+/** Shorter habits show their total at once. There is little to guess about a few days. */
+const GUESS_FROM_DAYS = 30
 
-const input = { hours: 8, count: 1, unit: 'tahun' as Unit }
+const input = { hours: 8, count: 1, unit: 'tahun' as Unit, limit: null as number | null }
+/** Guesses come before answers. `seen` stays true once an answer has been shown, also after switching modes. */
+const total = { seen: false, guess: 0, hours: 0 }
+const recall = { seen: false, guess: 0 }
 
 const SIDES: StoryId[] = ['scroll', 'reading']
 const SIDE_NAME = { scroll: 'Doomscroll', reading: 'Membaca' }
@@ -35,14 +38,33 @@ const hours = () => input.hours * days()
 const span = () => `${input.count} ${input.unit}`
 /** The same, kept on one line. */
 const spanHtml = () => span().replace(' ', '&nbsp;')
+/** Hours won back under the chosen daily limit. */
+const won = () => (input.hours - (input.limit ?? 0)) * days()
 /** Whole days and nights, or hours while it is less than two days. */
 const lost = (total: number) => (total < 48 ? `${number(total, 1)}&nbsp;jam` : `${number(total / 24)}&nbsp;hari`)
 /** Illustrative curve: quick at first, flatter later. No study gives a real dose-response curve. */
-const level = () => Math.min(1, Math.log1p(hours() / 12) / Math.log1p(20_000 / 12))
+const level = (total = hours()) => Math.min(1, Math.log1p(total / 12) / Math.log1p(20_000 / 12))
+const perDay = (h: number) => (h < 1 ? `${h * 60} menit` : `${number(h, 1)} jam`)
 const band = () => bands.find((b) => days() <= b.upTo)!
 
 const pair = (halves: Record<StoryId, Side[]>) => `<div class="pair">${SIDES.map((side) => `
   <div class="${side}"><strong${halves[side][0].big ? ' class="big"' : ''}>${halves[side][0].big ?? SIDE_NAME[side]}</strong>${halves[side].map((s) => `<p>${s.text}${cite(s.source)}</p>`).join('')}</div>`).join('')}</div>`
+
+/** A slider and one button. The button always works: without a guess it simply shows the answer. */
+const guessBox = (id: string, question: string, hint: string) => `
+  <div class="guess" id="${id}"><label for="${id}-value">${question}</label>
+    <p class="limit">${hint}</p>
+    <div class="dial"><input id="${id}-value" type="range" min="0" max="100" value="0" /><output for="${id}-value"></output></div>
+    <button type="button" class="solid" data-reveal="${id}"></button></div>
+  <p class="verdict" id="${id}-verdict" tabindex="-1"></p>`
+const showGuess = (root: HTMLElement, id: string, value: number, max: number, unit: string) => {
+  const slider = root.querySelector<HTMLInputElement>(`#${id}-value`)!
+  slider.max = String(max)
+  slider.value = String(value)
+  slider.setAttribute('aria-valuetext', `${number(value)} ${unit}`)
+  root.querySelector(`#${id} output`)!.textContent = value ? `${number(value)} ${unit}` : '?'
+  root.querySelector(`#${id} button`)!.textContent = value ? 'Cek tebakanku' : 'Langsung lihat'
+}
 
 /** What the brains show while one part of the page is read. */
 type Scene = { captions: () => [Caption, Caption]; memory?: boolean; flood?: boolean; foci?: Focus[]; limited?: boolean }
@@ -53,9 +75,15 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
       { title: size(scrolled()), lines: ['lewat dalam sehari', `Scroll ${number(input.hours, 1)} jam`], count: (share) => size(scrolled() * share) },
       { title: size(read()), lines: ['lewat dalam sehari', `Baca buku ${number(input.hours, 1)} jam`], count: (share) => size(read() * share) },
     ] },
-    ...topics.map((t) => ({ captions: () => t.captions, memory: !t.foci, foci: t.foci })),
+    ...topics.map((t) => ({
+      captions: (): [Caption, Caption] => t.guess && !recall.seen
+        ? [{ title: recall.guess ? `${recall.guess}%` : '?', lines: ['tebakanmu', t.captions[0].lines[1]] }, { ...t.captions[1], title: '?' }]
+        : t.captions,
+      memory: !t.foci, foci: t.foci,
+    })),
     { captions: () => band().captions, foci: topics.find((t) => t.id === 'fokus')!.foci },
-    { captions: () => limits.captions, limited: true },
+    { captions: () => input.limit === null ? limits.captions
+      : [{ title: lost(won()), lines: ['kembali jadi milikmu', `Scroll ${perDay(input.limit)} sehari`], without: true }, limits.captions[1]], limited: true },
   ]
   /** The part being read, or -1 while the visitor is still at the habit form. */
   let reading = -1
@@ -63,7 +91,7 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
 
   root.innerHTML = `
     <h1 id="title">Berapa banyak hidupmu habis buat scroll?</h1>
-    <p class="lead">Sekali geser terasa sebentar. Isi kebiasaanmu, lalu lihat jumlahnya.</p>
+    <p class="lead">Sekali geser terasa sebentar. Isi kebiasaanmu, lalu tebak jumlahnya.</p>
     <form class="sentence" aria-label="Atur kebiasaan">
       Kalau kamu doomscroll
       <input id="hours" type="number" inputmode="decimal" min="0.5" max="${MAX_HOURS}" step="0.5" value="${input.hours}" aria-label="Jam per hari" />
@@ -71,9 +99,10 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
       <input id="count" type="number" inputmode="numeric" min="1" step="1" value="${input.count}" aria-label="Lama kebiasaan" />
       <select id="unit" aria-label="Satuan waktu">${Object.keys(UNITS).map((u) => `<option ${u === input.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
     </form>
-    <label class="slide" for="stop">Geser waktunya<input id="stop" type="range" min="0" max="${STOPS.length - 1}" step="1" /></label>
-    <div aria-live="polite"><p class="lost" id="lost"></p><div class="pair" id="total"></div></div>
-    <details class="how"><summary>Cara hitungnya</summary><p>Anggapan: satu video ${SECONDS_PER_VIDEO} detik, satu buku 60 ribu kata, kecepatan baca ${WORDS_PER_MINUTE} kata per menit.${cite('brysbaert')} Satu hari penuh dihitung 24 jam. Video pendek ${SCROLL_MB_PER_HOUR} MB per jam${cite('whistle')}, teks buku ${LETTERS_PER_WORD} huruf per kata termasuk spasi.</p></details>
+    ${guessBox('days', 'Tebak: kalau digabung, berapa hari penuh habis buat scroll?', 'Satu hari penuh itu 24 jam, siang dan malam.')}
+    <div aria-live="polite" class="after-days"><p class="lost" id="lost"></p><div class="pair" id="total"></div></div>
+    <label class="slide after-days" for="stop">Coba geser waktunya<input id="stop" type="range" min="0" max="${STOPS.length - 1}" step="1" /></label>
+    <details class="how after-days"><summary>Cara hitungnya</summary><p>Anggapan: satu video ${SECONDS_PER_VIDEO} detik, satu buku 60 ribu kata, kecepatan baca ${WORDS_PER_MINUTE} kata per menit.${cite('brysbaert')} Satu hari penuh dihitung 24 jam. Video pendek ${SCROLL_MB_PER_HOUR} MB per jam${cite('whistle')}, teks buku ${LETTERS_PER_WORD} huruf per kata termasuk spasi.</p></details>
 
     <h2>Yang berubah di kepalamu</h2>
     <p class="limit">Gulir terus, otak di gambar ikut bagian yang kamu baca. Area yang menyala sama di kedua otak, yang beda hasilnya.</p>
@@ -86,12 +115,14 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
       <section class="row" id="${t.id}"><h3>${t.name}</h3>
         ${t.meaning.map((text) => finding({ text })).join('')}
         ${t.puzzle ? '<div id="puzzle" aria-live="polite"></div>' : ''}
-        ${pair({ scroll: [t.scroll], reading: [t.reading] })}
-        <p class="limit">${t.limit}${cite(t.limitSource)}</p>
+        ${t.guess ? guessBox('recall', t.guess.question, t.guess.hint) : ''}
+        <div${t.guess ? ' class="after-recall"' : ''}>${pair({ scroll: [t.scroll], reading: [t.reading] })}
+          ${(t.guess?.why ?? []).map((text) => finding({ text })).join('')}
+          <p class="limit">${t.limit}${cite(t.limitSource)}</p></div>
       </section>`).join('')}
     <section class="row" id="lama"></section>
     <section class="row" id="batas"><h3>${limits.name}</h3>
-      <p class="lost" id="saved" aria-live="polite"></p>
+      <div id="saved" aria-live="polite"></div>
       ${limits.findings.map(finding).join('')}
       <p class="limit">${limits.film}</p>
       <p class="links">${limits.links.map((l) => `<a href="${l.url}" target="_blank" rel="noreferrer">${l.label}</a>`).join('')}</p>
@@ -116,7 +147,42 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
     onChange(halves)
   }
 
-  const showHabit = (seconds?: number) => viewer()?.setHabit({ reading: level(), scroll: level() * (scenes[reading]?.limited ? 0.35 : 1) }, seconds)
+  /** Under a daily limit the pathway of the habit thins out. Two hours is the limit in the study above that part. */
+  const showHabit = (seconds?: number) => viewer()?.setHabit({
+    reading: level(), scroll: level(scenes[reading]?.limited ? Math.min(input.hours, input.limit ?? 2) * days() : hours()),
+  }, seconds)
+  const showMemory = () => viewer()?.showMemory(!!scenes[reading]?.memory, recall.seen ? null : recall.guess)
+
+  const showDays = () => {
+    const actual = Math.round(hours() / 24), off = total.guess - actual
+    root.querySelectorAll<HTMLElement>('.after-days').forEach((e) => (e.hidden = !total.seen))
+    $('#days').hidden = total.seen
+    if (!total.seen) showGuess(root, 'days', total.guess, days(), 'hari')
+    // The guess was about the habit filled in at that moment.
+    $('#days-verdict').hidden = !total.seen || !total.guess || total.hours !== hours()
+    $('#days-verdict').textContent = `Tebakanmu ${number(total.guess)} hari, ${Math.abs(off) <= actual * 0.1 ? 'hampir tepat. Jumlah aslinya:'
+      : off < 0 ? `kurang ${number(-off)} hari. Sekali geser cuma beberapa detik, jadi menumpuknya tidak terasa.` : `kelebihan ${number(off)} hari. Tapi aslinya tetap sebanyak ini:`}`
+  }
+
+  const showRecall = () => {
+    const { answer, other } = topics.find((t) => t.guess)!.guess!, { guess } = recall
+    $('.after-recall').hidden = !recall.seen
+    $('#recall').hidden = recall.seen
+    if (!recall.seen) showGuess(root, 'recall', guess, 100, 'benar')
+    $('#recall-verdict').hidden = !recall.seen || !guess
+    $('#recall-verdict').textContent = `Tebakanmu ${guess}, ${Math.abs(guess - answer) <= 4 ? `hampir tepat. Aslinya ${answer}.` : guess > answer ? `aslinya cuma ${answer}.` : `aslinya ${answer}.`} ${other}`
+  }
+
+  const showLimits = () => {
+    const choices = limits.choices.filter((l) => l < input.hours)
+    if (!choices.includes(input.limit!)) input.limit = null
+    $('#saved').innerHTML = choices.length ? `
+      <fieldset class="puzzle"><legend>${limits.question}</legend>
+        ${choices.map((l) => `<button type="button" data-limit="${l}" aria-pressed="${l === input.limit}">${perDay(l)}</button>`).join('')}
+      </fieldset>
+      ${input.limit === null ? '' : `<p class="lost"><strong>${lost(won())}</strong> kembali jadi milikmu dalam ${spanHtml()}.</p><p class="para">${limits.how}</p>`}`
+      : '<p class="lost">Kamu sudah di 30 menit sehari. Tinggal dijaga.</p>'
+  }
 
   /** The brains follow the part being read, so the picture always shows the outcome under discussion. */
   const follow = () => {
@@ -129,7 +195,7 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
     if (next === reading) return
     reading = next
     all.forEach((row, i) => row.classList.toggle('active', i === reading))
-    viewer()?.showMemory(!!scenes[reading]?.memory)
+    showMemory()
     viewer()?.showFlood(!!scenes[reading]?.flood)
     viewer()?.showCase(scenes[reading]?.foci ?? null)
     showHabit(1.4)
@@ -137,6 +203,10 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
   }
 
   const update = (seconds?: number) => {
+    if (days() < GUESS_FROM_DAYS) total.seen = true
+    total.guess = total.seen ? total.guess : Math.min(total.guess, days())
+    showLimits()
+    showDays()
     showHabit(seconds)
     caption()
     const nearest = STOPS.map(([n, u]) => Math.abs(Math.log(n * UNITS[u].days) - Math.log(days())))
@@ -154,9 +224,6 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
     $('#lama').innerHTML = `<h3>Kalau diteruskan ${spanHtml()}</h3>
       <p class="para">Penelitian yang paling dekat dengan ${b.name}:</p>
       ${pair({ scroll: b.scroll, reading: [b.reading] })}<p class="limit">${b.limit}</p>`
-    $('#saved').innerHTML = input.hours > DAILY_LIMIT
-      ? `Turun jadi 30 menit sehari, dan <strong>${lost((input.hours - DAILY_LIMIT) * days())}</strong> kembali jadi milikmu dalam ${spanHtml()}.`
-      : 'Kamu sudah di 30 menit sehari. Tinggal dijaga.'
   }
 
   const commit = () => {
@@ -179,6 +246,16 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
   root.addEventListener('change', (e) => (e.target as HTMLElement).closest('form') && commit(), { signal })
   root.addEventListener('input', (e) => {
     const slider = e.target as HTMLInputElement
+    if (slider.id === 'days-value') {
+      total.guess = Number(slider.value)
+      showDays()
+    }
+    if (slider.id === 'recall-value') {
+      recall.guess = Number(slider.value)
+      showRecall()
+      if (scenes[reading]?.memory) showMemory()
+      caption()
+    }
     if (slider.id !== 'stop') return
     ;[input.count, input.unit] = STOPS[Number(slider.value)]
     $<HTMLInputElement>('#count').value = String(input.count)
@@ -186,12 +263,38 @@ export function renderCompare(root: HTMLElement, viewer: () => BrainViewer | nul
     update()
   }, { signal })
   root.addEventListener('click', (e) => {
-    const answer = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-answer]')?.dataset.answer
-    if (!answer) return
-    showPuzzle(Number(answer))
-    $(`[data-answer="${answer}"]`).focus()
+    const { answer, limit, reveal } = (e.target as HTMLElement).closest('button')?.dataset ?? {}
+    if (answer) {
+      showPuzzle(Number(answer))
+      $(`[data-answer="${answer}"]`).focus()
+    }
+    if (limit) {
+      input.limit = Number(limit)
+      showLimits()
+      showHabit(1.4)
+      caption()
+      $(`[data-limit="${limit}"]`).focus()
+    }
+    if (reveal === 'days') {
+      Object.assign(total, { seen: true, hours: hours() })
+      showDays()
+    }
+    if (reveal === 'recall') {
+      recall.seen = true
+      showRecall()
+      if (scenes[reading]?.memory) showMemory()
+      caption()
+    }
+    if (reveal) {
+      // The button is gone now, so the eye and the keyboard go on from the answer.
+      const verdict = $(`#${reveal}-verdict`), result = verdict.hidden ? $(`.after-${reveal}`) : verdict
+      ;(verdict.hidden ? root : verdict).focus({ preventScroll: true })
+      const top = root.scrollTop + result.getBoundingClientRect().top - root.getBoundingClientRect().top - 16
+      root.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    }
   }, { signal })
   showPuzzle(null)
+  showRecall()
   viewer()?.showMemory(false)
   viewer()?.showFlood(false)
   viewer()?.showCase(null)

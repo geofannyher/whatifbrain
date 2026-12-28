@@ -11,7 +11,7 @@ const canvas = $<HTMLCanvasElement>('#brain'), stage = $('#stage'), copy = $('#c
 const markerLayer = $('#markers'), motion = $<HTMLButtonElement>('#motion'), dialog = $<HTMLDialogElement>('#sources')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-let mode: ModeId = 'explore'
+let mode: ModeId = 'compare'
 let region: string | null = null
 let step: number | null = null
 let playing = true
@@ -64,6 +64,7 @@ function render() {
 function setMode(next: ModeId) {
   mode = next
   region = null
+  $<HTMLMetaElement>('meta[name=theme-color]').content = next === 'explore' ? '#d3dfcf' : '#090e0c'
   // The first step opens on entry so the panel explains itself; nothing is dimmed until a step is chosen.
   step = next === 'reading' || next === 'scroll' ? 0 : null
   render()
@@ -146,6 +147,7 @@ async function start() {
     document.body.classList.remove('loading')
     return
   }
+  viewer.setLook(mode)
   document.body.classList.remove('loading')
   document.body.classList.add('ready')
   motion.hidden = reducedMotion
